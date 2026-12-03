@@ -91,6 +91,30 @@ class Address(Serializable):
 
             return cls(struct.type, struct.val)
 
+    class UdpAddr(Serializable):
+        def __init__(self, host: str, port: int):
+            self.host = host
+            self.port = port
+
+        def __hash__(self) -> int:
+            return hash((self.host, self.port))
+
+        def __eq__(self, another) -> bool:
+            return isinstance(another, type(self)) and (self.host, self.port) == (another.host, another.port)
+
+        def __str__(self) -> str:
+            return f"{self.host}:{self.port}"
+
+        def len(self):
+            return 0
+
+        def to_json(self) -> dict:
+            return {"i": "UDP", "h": self.host, "p": self.port}
+
+        @classmethod
+        def from_json(cls, values: dict) -> Self:
+            return cls(values["h"], values["p"])
+
     def __init__(self, val):
         self.val = val
 
@@ -109,6 +133,8 @@ class Address(Serializable):
             return cls(cls.BluetoothLeAddr.from_json(values))
         elif values["i"] == "SERIAL":
             return cls(cls.SerialAddr())
+        elif values["i"] == "UDP":
+            return cls(cls.UdpAddr.from_json(values))
         raise NotImplementedError("Unknown address type")
 
     @classmethod
