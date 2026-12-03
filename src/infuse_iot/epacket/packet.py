@@ -27,6 +27,7 @@ class Auth(enum.IntEnum):
 
 class Flags(enum.IntEnum):
     ENCR_DEVICE = 0x8000
+    ACK_REQUEST = 0x4000
     ENCR_NETWORK = 0x0000
 
 
@@ -510,6 +511,45 @@ class CtypeBtGattFrame(CtypeV0VersionedFrame):
 
 
 class CtypeUdpFrame(CtypeV0UnversionedFrame):
+    @classmethod
+    def encrypt(
+        cls,
+        database: DeviceDatabase,
+        infuse_id: int,
+        ptype: InfuseType,
+        auth: Auth,
+        payload: bytes,
+        sequence: int = 0,
+        flags: int = 0,
+    ) -> bytes:
+        gps_time = InfuseTime.gps_seconds_from_unix(int(time.time()))
+        key_meta: int | None
+
+        if auth == Auth.DEVICE:
+            key_meta, key = database.udp_device_key(infuse_id, gps_time)
+            flags |= Flags.ENCR_DEVICE
+        else:
+            key_meta = database.devices[infuse_id].network_id
+            key = database.udp_network_key(infuse_id, gps_time)
+
+        # Validate
+        assert key_meta is not None
+
+        header = cls(
+            _type=ptype,
+            flags=flags,
+            gps_time=gps_time,
+            sequence=sequence & 0xFFFF,
+            entropy=random.randint(0, 65535),
+        )
+        header.device_id = infuse_id
+        header.key_metadata = key_meta
+
+        # Encrypt and return payload
+        header_bytes = bytes(header)
+        ciphertext = chachapoly_encrypt(key, header_bytes[:10], header_bytes[10:], payload)
+        return header_bytes + ciphertext
+
     @classmethod
     def decrypt(cls, database: DeviceDatabase, frame: bytes):
         header = cls.from_buffer_copy(frame)
