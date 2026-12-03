@@ -172,6 +172,17 @@ class DeviceDatabase:
             self.bt_addr[bt_addr] = infuse_id
             dev.bt_addr = bt_addr
 
+    def reset_device_key(self, infuse_id: int) -> None:
+        """Forget the device key state of a device (e.g. after the device regenerated its keys)"""
+        dev = self.devices.get(infuse_id)
+        if dev is None:
+            return
+        dev.device_key_id = None
+        dev.device_public_key = None
+        dev.shared_key = None
+        dev.secondary_device_key_id = None
+        dev.local_shared_key = None
+
     def observe_heard(self, infuse_id: int, timestamp: float) -> None:
         """Update the time a packet was last received from a device"""
         if infuse_id not in self.devices:
@@ -259,6 +270,12 @@ class DeviceDatabase:
         self.devices[infuse_id].device_key_id = device_key_id
         self.devices[infuse_id].network_id = network_id
         self.devices[infuse_id].device_public_key = device_pub_key
+
+        # Device keys derived from the local root can be computed without the cloud
+        if self._local_root is not None and self.is_local_root(cloud_pub_key):
+            device_public_key = x25519.X25519PublicKey.from_public_bytes(device_pub_key)
+            self.devices[infuse_id].shared_key = self._local_root.exchange(device_public_key)
+            return
 
         # Try the cache first
         cache_key = self._from_cache(infuse_id, device_pub_key)
