@@ -345,7 +345,9 @@ class DeviceDatabase:
         """Get Bluetooth infuse_id associated with device"""
         return self.bt_addr.get(bt_addr, None)
 
-    def _get_network_key(self, infuse_id: int, name: bytes, gps_time: int) -> bytes:
+    def _get_network_key(self, infuse_id: int, name: bytes, gps_time: int, network_id: int | None = None) -> bytes:
+        if network_id is not None:
+            return self._network_key(network_id, name, gps_time)
         if infuse_id not in self.devices:
             raise DeviceUnknownNetworkKey(infuse_id, name)
         network_id = self.devices[infuse_id].network_id
@@ -378,33 +380,33 @@ class DeviceDatabase:
         time_idx = gps_time // (60 * 60 * 24)
         return key_id, hkdf_derive(base, time_idx.to_bytes(4, "little"), name)
 
-    def serial_network_key(self, infuse_id: int, gps_time: int) -> bytes:
+    def serial_network_key(self, infuse_id: int, gps_time: int, network_id: int | None = None) -> bytes:
         """Network key for serial interface"""
-        return self._get_network_key(infuse_id, b"serial", gps_time)
+        return self._get_network_key(infuse_id, b"serial", gps_time, network_id)
 
     def serial_device_key(self, infuse_id: int, gps_time: int, key_id: int | None = None) -> tuple[int, bytes]:
         """Device key for serial interface"""
         return self._get_device_key(infuse_id, b"serial", gps_time, key_id)
 
-    def bt_adv_network_key(self, infuse_id: int, gps_time: int) -> bytes:
+    def bt_adv_network_key(self, infuse_id: int, gps_time: int, network_id: int | None = None) -> bytes:
         """Network key for Bluetooth advertising interface"""
-        return self._get_network_key(infuse_id, b"bt_adv", gps_time)
+        return self._get_network_key(infuse_id, b"bt_adv", gps_time, network_id)
 
     def bt_adv_device_key(self, infuse_id: int, gps_time: int, key_id: int | None = None) -> tuple[int, bytes]:
         """Device key for Bluetooth advertising interface"""
         return self._get_device_key(infuse_id, b"bt_adv", gps_time, key_id)
 
-    def bt_gatt_network_key(self, infuse_id: int, gps_time: int) -> bytes:
+    def bt_gatt_network_key(self, infuse_id: int, gps_time: int, network_id: int | None = None) -> bytes:
         """Network key for Bluetooth advertising interface"""
-        return self._get_network_key(infuse_id, b"bt_gatt", gps_time)
+        return self._get_network_key(infuse_id, b"bt_gatt", gps_time, network_id)
 
     def bt_gatt_device_key(self, infuse_id: int, gps_time: int, key_id: int | None = None) -> tuple[int, bytes]:
         """Device key for Bluetooth advertising interface"""
         return self._get_device_key(infuse_id, b"bt_gatt", gps_time, key_id)
 
-    def udp_network_key(self, infuse_id: int, gps_time: int) -> bytes:
+    def udp_network_key(self, infuse_id: int, gps_time: int, network_id: int | None = None) -> bytes:
         """Network key for UDP interface"""
-        return self._get_network_key(infuse_id, b"udp", gps_time)
+        return self._get_network_key(infuse_id, b"udp", gps_time, network_id)
 
     def udp_device_key(self, infuse_id: int, gps_time: int, key_id: int | None = None) -> tuple[int, bytes]:
         """Device key for UDP interface"""

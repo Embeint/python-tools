@@ -49,14 +49,16 @@ class SimulatedDevice:
         base = self.shared_secret if auth == Auth.DEVICE else DEFAULT_NETWORK_KEY
         return hkdf_derive(base, self._time_idx(gps_time), b"udp")
 
-    def frame(self, ptype: InfuseType, payload: bytes, auth: Auth = Auth.DEVICE, flags: int = 0) -> bytes:
+    def frame(
+        self, ptype: InfuseType, payload: bytes, auth: Auth = Auth.DEVICE, flags: int = 0, network_id: int = 0x000000
+    ) -> bytes:
         gps_time = InfuseTime.gps_seconds_from_unix(int(time.time()))
         self.sequence += 1
         if auth == Auth.DEVICE:
             flags |= Flags.ENCR_DEVICE
         header = CtypeUdpFrame(_type=ptype, flags=flags, gps_time=gps_time, sequence=self.sequence, entropy=0)
         header.device_id = self.infuse_id
-        header.key_metadata = self.device_key_id if auth == Auth.DEVICE else 0x000000
+        header.key_metadata = self.device_key_id if auth == Auth.DEVICE else network_id
         header_bytes = bytes(header)
         key = self._key(auth, gps_time)
         return header_bytes + chachapoly_encrypt(key, header_bytes[:10], header_bytes[10:], payload)
@@ -296,3 +298,32 @@ def test_truncated_rpc_response(gateway, device):
     gateway.handle_datagram(device.frame(InfuseType.RPC_RSP, b"\x00\x01"), DEVICE_ADDR)
     (notification,) = broadcasts(gateway)
     assert notification.epacket.payload == b"\x00\x01"
+
+
+def test_undecryptable_packet_keeps_network(gateway, device):
+    connect(gateway, device)
+    assert gateway._ddb.devices[DEVICE_ID].network_id == 0x000000
+
+    # Packet claiming a network that isn't known locally
+    gateway.handle_datagram(device.frame(InfuseType.ECHO_RSP, b"x", Auth.NETWORK, network_id=0x123456), DEVICE_ADDR)
+    assert gateway._ddb.devices[DEVICE_ID].network_id == 0x000000
+    # Corrupted packet on the known network
+    corrupted = bytearray(device.frame(InfuseType.ECHO_RSP, b"x", Auth.NETWORK))
+    corrupted[-1] ^= 0xFF
+    gateway.handle_datagram(bytes(corrupted), DEVICE_ADDR)
+    assert broadcasts(gateway) == []
+    assert gateway._ddb.devices[DEVICE_ID].network_id == 0x000000
+
+    # Network encrypted packets are still sent with the known network
+    send_request(gateway, DEVICE_ID, b"cmd", Auth.NETWORK)
+    (frame,) = sent(gateway)
+    header, payload = device.decrypt(frame)
+    assert header.key_metadata == 0x000000
+    assert payload == b"cmd"
+
+
+def test_network_id_learnt_from_decrypted_packet(gateway, device):
+    gateway.handle_datagram(device.frame(InfuseType.ECHO_RSP, b"x", Auth.NETWORK), DEVICE_ADDR)
+    (notification,) = broadcasts(gateway)
+    assert notification.epacket.payload == b"x"
+    assert gateway._ddb.devices[DEVICE_ID].network_id == 0x000000
