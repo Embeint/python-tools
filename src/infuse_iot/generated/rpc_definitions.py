@@ -1572,6 +1572,36 @@ class audio_alert(RPCDefinitionBase):
         _layout_ = "ms"
 
 
+class led_set(RPCDefinitionBase):
+    """Set the state of the LED on the device"""
+
+    NAME = "led_set"
+    HELP = "Set the state of the LED on the device"
+    DESCRIPTION = "Set the state of the LED on the device"
+    COMMAND_ID = 81
+
+    class request(VLACompatLittleEndianStruct):
+        _fields_ = [
+            ("start_epoch", ctypes.c_uint64),
+            ("duration_ms", ctypes.c_uint32),
+            ("on_ms", ctypes.c_uint16),
+            ("off_ms", ctypes.c_uint16),
+            ("led", ctypes.c_uint8),
+            ("brightness", ctypes.c_uint8),
+        ]
+        vla_field = ("colors", 0 * ctypes.c_uint8)
+        _pack_ = 1
+        _layout_ = "ms"
+
+    class response(VLACompatLittleEndianStruct):
+        _fields_ = [
+            ("num_colors", ctypes.c_uint8),
+        ]
+        vla_field = ("color_mapping", 0 * ctypes.c_uint8)
+        _pack_ = 1
+        _layout_ = "ms"
+
+
 class security_state(RPCDefinitionBase):
     """Query current security state and validate identity"""
 
@@ -1761,6 +1791,7 @@ id_type_mapping: dict[int, type[RPCDefinitionBase]] = {
     filesystem_rm.COMMAND_ID: filesystem_rm,
     ubx_assist_now_ztp_creds.COMMAND_ID: ubx_assist_now_ztp_creds,
     audio_alert.COMMAND_ID: audio_alert,
+    led_set.COMMAND_ID: led_set,
     security_state.COMMAND_ID: security_state,
     security_key_update.COMMAND_ID: security_key_update,
     security_public_keys.COMMAND_ID: security_public_keys,
@@ -1848,6 +1879,7 @@ __all__ = [
     "filesystem_rm",
     "ubx_assist_now_ztp_creds",
     "audio_alert",
+    "led_set",
     "security_state",
     "security_key_update",
     "security_public_keys",

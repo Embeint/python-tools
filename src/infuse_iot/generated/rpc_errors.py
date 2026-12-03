@@ -125,6 +125,7 @@ class RPCError(enum.IntEnum):
     KV_DELETE_FAILED = -1204
     KV_REFLECT_FAILED = -1205
     KV_WRITE_REJECTED = -1206
+    KV_VALUE_TOO_LARGE = -1207
 
     # Zbus channel errors.
     CHANNEL_NOT_FOUND = -1220
@@ -137,10 +138,14 @@ class RPCError(enum.IntEnum):
     GNSS_POLL_UNIQUE_ID_FAILED = -1242
     GNSS_POLL_VERSION_FAILED = -1243
     GNSS_UNEXPECTED_PAYLOAD = -1244
+    TIME_UNKNOWN = -1245
 
     # Audio output errors.
     AUDIO_VOLUME_SET_FAILED = -1260
     AUDIO_TONE_FAILED = -1261
+
+    # LED output errors.
+    LED_SET_FAILED = -1280
 
 
 __all__ = [

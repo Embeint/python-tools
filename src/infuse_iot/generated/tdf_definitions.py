@@ -1911,6 +1911,100 @@ class readings:
         def p_dop(self):
             return self._p_dop * 0.01
 
+    class energy_harvester_state(TdfReadingBase):
+        """Most recent state of energy harvester input"""
+
+        ID = 68
+        NAME = "ENERGY_HARVESTER_STATE"
+        _fields_ = [
+            ("voltage_mv", ctypes.c_uint16),
+            ("_power_uw", ctypes.c_uint32),
+        ]
+        _pack_ = 1
+        _layout_ = "ms"
+        _postfix_ = {
+            "voltage_mv": "mV",
+            "power_uw": "mW",
+        }
+        _display_fmt_ = {
+            "voltage_mv": "{}",
+            "power_uw": "{:.3f}",
+        }
+
+        @property
+        def power_uw(self):
+            return self._power_uw * 0.001
+
+    class energy_harvester_accumulated(TdfReadingBase):
+        """Accumulated input from energy harvester"""
+
+        ID = 69
+        NAME = "ENERGY_HARVESTER_ACCUMULATED"
+        _fields_ = [
+            ("_duration", ctypes.c_uint16),
+            ("_energy_uwh", ctypes.c_uint32),
+        ]
+        _pack_ = 1
+        _layout_ = "ms"
+        _postfix_ = {
+            "duration": "",
+            "energy_uwh": "mWh",
+        }
+        _display_fmt_ = {
+            "duration": "{}",
+            "energy_uwh": "{:.3f}",
+        }
+
+        @property
+        def duration(self):
+            return self._duration * 2
+
+        @property
+        def energy_uwh(self):
+            return self._energy_uwh * 0.001
+
+    class storage_temperature(TdfReadingBase):
+        """Temperature of battery/storage element"""
+
+        ID = 70
+        NAME = "STORAGE_TEMPERATURE"
+        _fields_ = [
+            ("_temperature", ctypes.c_int16),
+        ]
+        _pack_ = 1
+        _layout_ = "ms"
+        _postfix_ = {
+            "temperature": "deg",
+        }
+        _display_fmt_ = {
+            "temperature": "{:.2f}",
+        }
+
+        @property
+        def temperature(self):
+            return self._temperature * 0.01
+
+    class ambient_light(TdfReadingBase):
+        """Ambient light level"""
+
+        ID = 71
+        NAME = "AMBIENT_LIGHT"
+        _fields_ = [
+            ("_illuminance", ctypes.c_uint32),
+        ]
+        _pack_ = 1
+        _layout_ = "ms"
+        _postfix_ = {
+            "illuminance": "lux",
+        }
+        _display_fmt_ = {
+            "illuminance": "{:.3f}",
+        }
+
+        @property
+        def illuminance(self):
+            return self._illuminance * 0.001
+
 
 id_type_mapping: dict[int, type[TdfReadingBase]] = {
     readings.announce.ID: readings.announce,
@@ -1979,6 +2073,10 @@ id_type_mapping: dict[int, type[TdfReadingBase]] = {
     readings.lte_sleep_exit.ID: readings.lte_sleep_exit,
     readings.device_init_error.ID: readings.device_init_error,
     readings.gnss_fix_info_v2.ID: readings.gnss_fix_info_v2,
+    readings.energy_harvester_state.ID: readings.energy_harvester_state,
+    readings.energy_harvester_accumulated.ID: readings.energy_harvester_accumulated,
+    readings.storage_temperature.ID: readings.storage_temperature,
+    readings.ambient_light.ID: readings.ambient_light,
 }
 
 __all__ = [

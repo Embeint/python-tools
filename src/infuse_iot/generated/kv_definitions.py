@@ -383,7 +383,7 @@ class slots:
         _layout_ = "ms"
 
     class epacket_udp_url(VLACompatLittleEndianStruct):
-        """ePacket UDP server hostname"""
+        """ePacket UDP server hostname (set from INFUSE_SECURITY_CLOUD_CONFIG_FILE)"""
 
         NAME = "EPACKET_UDP_URL"
         BASE_ID = 31
@@ -394,7 +394,7 @@ class slots:
         _layout_ = "ms"
 
     class epacket_udp_port(VLACompatLittleEndianStruct):
-        """ePacket UDP server port"""
+        """ePacket UDP server port (set from INFUSE_SECURITY_CLOUD_CONFIG_FILE)"""
 
         NAME = "EPACKET_UDP_PORT"
         BASE_ID = 32
