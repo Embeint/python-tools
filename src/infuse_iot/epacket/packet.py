@@ -430,10 +430,13 @@ class CtypeSerialFrame(CtypeV0VersionedFrame):
             database.observe_device(header.device_id, device_key_id=header.key_metadata)
             _, key = database.serial_device_key(header.device_id, header.gps_time, header.key_metadata)
         else:
-            database.observe_device(header.device_id, network_id=header.key_metadata)
-            key = database.serial_network_key(header.device_id, header.gps_time)
+            database.observe_device(header.device_id)
+            key = database.serial_network_key(header.device_id, header.gps_time, header.key_metadata)
 
         decrypted = chachapoly_decrypt(key, frame[:11], frame[11:23], frame[23:])
+        # Header contents are only trusted once the packet is authenticated
+        if not header.flags & Flags.ENCR_DEVICE:
+            database.observe_device(header.device_id, network_id=header.key_metadata)
         return header, decrypted
 
 
@@ -446,10 +449,12 @@ class CtypeBtAdvFrame(CtypeV0VersionedFrame):
         if header.flags & Flags.ENCR_DEVICE:
             raise NotImplementedError
         else:
-            database.observe_device(header.device_id, network_id=header.key_metadata, bt_addr=bt_addr)
-            key = database.bt_adv_network_key(header.device_id, header.gps_time)
+            database.observe_device(header.device_id, bt_addr=bt_addr)
+            key = database.bt_adv_network_key(header.device_id, header.gps_time, header.key_metadata)
 
         decrypted = chachapoly_decrypt(key, frame[:11], frame[11:23], frame[23:])
+        # Header contents are only trusted once the packet is authenticated
+        database.observe_device(header.device_id, network_id=header.key_metadata)
         return header, decrypted
 
 
@@ -503,10 +508,13 @@ class CtypeBtGattFrame(CtypeV0VersionedFrame):
             database.observe_device(header.device_id, device_key_id=header.key_metadata, bt_addr=bt_addr)
             _, key = database.bt_gatt_device_key(header.device_id, header.gps_time, header.key_metadata)
         else:
-            database.observe_device(header.device_id, network_id=header.key_metadata, bt_addr=bt_addr)
-            key = database.bt_gatt_network_key(header.device_id, header.gps_time)
+            database.observe_device(header.device_id, bt_addr=bt_addr)
+            key = database.bt_gatt_network_key(header.device_id, header.gps_time, header.key_metadata)
 
         decrypted = chachapoly_decrypt(key, frame[:11], frame[11:23], frame[23:])
+        # Header contents are only trusted once the packet is authenticated
+        if not header.flags & Flags.ENCR_DEVICE:
+            database.observe_device(header.device_id, network_id=header.key_metadata)
         return header, decrypted
 
 
@@ -557,10 +565,13 @@ class CtypeUdpFrame(CtypeV0UnversionedFrame):
             database.observe_device(header.device_id, device_key_id=header.key_metadata)
             _, key = database.udp_device_key(header.device_id, header.gps_time, header.key_metadata)
         else:
-            database.observe_device(header.device_id, network_id=header.key_metadata)
-            key = database.udp_network_key(header.device_id, header.gps_time)
+            database.observe_device(header.device_id)
+            key = database.udp_network_key(header.device_id, header.gps_time, header.key_metadata)
 
         decrypted = chachapoly_decrypt(key, frame[:10], frame[10:22], frame[22:])
+        # Header contents are only trusted once the packet is authenticated
+        if not header.flags & Flags.ENCR_DEVICE:
+            database.observe_device(header.device_id, network_id=header.key_metadata)
         return header, decrypted
 
 
