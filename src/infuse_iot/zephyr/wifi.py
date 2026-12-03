@@ -30,12 +30,14 @@ class FrequencyBand(enum.IntEnum):
     BAND_2_4_GHZ = 0
     BAND_5_GHZ = 1
     BAND_6_GHZ = 2
+    BAND_SUB_GHZ = 3
 
     def __str__(self):
         pretty_names = {
             self.BAND_2_4_GHZ: "2.4 GHz",
             self.BAND_5_GHZ: "5 GHz",
             self.BAND_6_GHZ: "6 GHz",
+            self.BAND_SUB_GHZ: "Sub-GHz",
         }
         return pretty_names[self]
 
@@ -54,6 +56,7 @@ class LinkMode(enum.IntEnum):
     WIFI_802_11ax = 6
     WIFI_802_11ax_6Ghz = 7
     WIFI_802_11be = 8
+    WIFI_802_11ah = 9
 
     def __str__(self):
         pretty_names = {
@@ -66,6 +69,7 @@ class LinkMode(enum.IntEnum):
             self.WIFI_802_11ax: "802.11.ax",
             self.WIFI_802_11ax_6Ghz: "802.11.ax (6 GHz)",
             self.WIFI_802_11be: "802.11.be",
+            self.WIFI_802_11ah: "802.11.ah (HaLow)",
         }
         return pretty_names[self]
 
