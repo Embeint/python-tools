@@ -110,11 +110,17 @@ class LocalRpcServer:
             return
 
         # Inspect the response header
+        if len(pkt.payload) < ctypes.sizeof(rpc.ResponseHeader):
+            Console.log_error(f"Dropping truncated RPC response ({len(pkt.payload)} bytes)")
+            return
         header = rpc.ResponseHeader.from_buffer_copy(pkt.payload)
+        rsp_payload = pkt.payload[ctypes.sizeof(header) :]
 
         # Was this a BT connect response with key information?
-        if header.command_id == defs.bt_connect_infuse.COMMAND_ID:
-            resp = defs.bt_connect_infuse.response.from_buffer_copy(pkt.payload[ctypes.sizeof(header) :])
+        if header.command_id == defs.bt_connect_infuse.COMMAND_ID and len(rsp_payload) >= ctypes.sizeof(
+            defs.bt_connect_infuse.response
+        ):
+            resp = defs.bt_connect_infuse.response.from_buffer_copy(rsp_payload)
             if_addr = interface.Address.BluetoothLeAddr.from_rpc_struct(resp.peer)
             infuse_id = self._ddb.infuse_id_from_bluetooth(if_addr)
             if infuse_id is None:
@@ -127,4 +133,4 @@ class LocalRpcServer:
         # Run the callback
         (cb, cb_ctx) = self._queued.pop(header.request_id)
         if cb is not None:
-            cb(pkt, header.return_code, pkt.payload[ctypes.sizeof(header) :], cb_ctx)
+            cb(pkt, header.return_code, rsp_payload, cb_ctx)
