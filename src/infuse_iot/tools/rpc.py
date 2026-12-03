@@ -60,10 +60,15 @@ class SubCommand(InfuseCommand):
         self._command: InfuseRpcCommand = args.rpc_class(args)
         self._request_id = random.randint(0, 2**32 - 1)
         self._max_payload = 0
+        self._id: int
         if args.gateway:
             self._id = InfuseID.GATEWAY
         else:
             self._id = args.id
+
+    @property
+    def _target(self) -> str:
+        return "gateway" if self._id == InfuseID.GATEWAY else f"{self._id:016x}"
 
     def rx_handler(self, pkt: ClientNotification):
         if (
@@ -129,9 +134,13 @@ class SubCommand(InfuseCommand):
                         params,
                         decode_fn,
                     )
-                return_code = hdr.return_code if hdr else -1
+                if hdr is None:
+                    timeout = self._command.command_timeout_ms() / 1000
+                    sys.exit(
+                        f"No response from {self._target} to '{self._args._rpc_command}' after {timeout:g} seconds"
+                    )
                 # Handle response
-                self._command.handle_response(return_code, rsp)
+                self._command.handle_response(hdr.return_code, rsp)
 
                 if self._args.conn_log:
                     while True:
@@ -139,13 +148,13 @@ class SubCommand(InfuseCommand):
                         if evt is None:
                             continue
                         if self._client.connection_dropped(evt):
-                            print(f"Connection to {self._id:016x} lost")
+                            print(f"Connection to {self._target} lost")
                             break
                         self.rx_handler(evt)
         except (ConnectionRefusedError, TimeoutError) as e:
-            print(f"Unable to connect to {self._id:016x}: ({e})")
+            sys.exit(f"Unable to connect to {self._target}: ({e})")
         except ConnectionAbortedError:
-            print(f"Connection to {self._id:016x} lost")
+            sys.exit(f"Connection to {self._target} lost")
 
     def close(self):
         self._client.close()
