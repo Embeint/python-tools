@@ -62,6 +62,20 @@ class LocalRpcServer:
         self._cnt += 1
         return cmd_pkt
 
+    def generate_udp(
+        self, remote: int, command: int, args: bytes, auth: Auth, cb: RpcCallback | None, cb_ctx: typing.Any
+    ) -> PacketOutputRouted:
+        """Generate RPC packet for a device connected over UDP"""
+        cmd_bytes = bytes(rpc.RequestHeader(self._cnt, command)) + args
+        cmd_pkt = PacketOutputRouted(
+            [HopOutput(remote, interface.ID.UDP, auth)],
+            InfuseType.RPC_CMD,
+            cmd_bytes,
+        )
+        self._queued[self._cnt] = (cb, cb_ctx)
+        self._cnt += 1
+        return cmd_pkt
+
     def generate_remote_bt(
         self, remote: int, command: int, args: bytes, auth: Auth, cb: RpcCallback | None, cb_ctx: typing.Any
     ) -> PacketOutputRouted:
