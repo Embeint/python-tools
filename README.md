@@ -38,6 +38,7 @@ commands:
     data_logger_sync
                      Synchronise data logger state from remote devices
     gateway          Connect to a local gateway device
+    gateway_udp      Local UDP server for ePacket UDP devices
     localhost        Run a local server for TDF viewing
     native_bt        Native Bluetooth gateway
     ota_upgrade      Automatically OTA upgrade observed devices

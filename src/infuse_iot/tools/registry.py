@@ -213,6 +213,12 @@ TOOLS = (
         module="infuse_iot.tools.gateway",
     ),
     ToolSpec(
+        name="gateway_udp",
+        help="Local UDP server for ePacket UDP devices",
+        description="Run a local ePacket UDP server, with a local cloud key, and route commands to connected devices",
+        module="infuse_iot.tools.gateway_udp",
+    ),
+    ToolSpec(
         name="localhost",
         help="Run a local server for TDF viewing",
         description="Run a local server for TDF viewing",
