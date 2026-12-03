@@ -152,9 +152,10 @@ class SubCommand(InfuseCommand):
                 None,
                 file_write_basic.response.from_buffer_copy,
             )
-            return_code = hdr.return_code if hdr else -1
-            if return_code != 0:
-                sys.exit(f"Failed to save diff file to gateway ({rpc_return_code_str(return_code)})")
+            if hdr is None:
+                sys.exit("Failed to save diff file to gateway (no response)")
+            if hdr.return_code != 0:
+                sys.exit(f"Failed to save diff file to gateway ({rpc_return_code_str(hdr.return_code)})")
             print(f"'{self._single_diff}' written to gateway")
 
     def set_device_time(self, mtu: int, infuse_id: int) -> bool:
