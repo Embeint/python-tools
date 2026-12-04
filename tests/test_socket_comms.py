@@ -214,3 +214,121 @@ def test_connection_messages_without_request_ids_are_accepted():
     release = comms.GatewayRequest.from_json({"type": comms.GatewayRequest.Type.CONNECTION_RELEASE, "infuse_id": 123})
     assert isinstance(release, comms.GatewayRequestConnectionRelease)
     assert release.request_id is None
+
+
+def _mux_test_address(offset: int) -> tuple[str, int]:
+    # Separate ports from the other tests, and from a real instance
+    multicast_addr = comms.default_multicast_address()
+    return (multicast_addr[0], multicast_addr[1] + offset)
+
+
+def test_mux_delivers_every_notification_to_every_channel():
+    test_addr = _mux_test_address(3)
+    server = comms.LocalServer(test_addr)
+    mux = comms.LocalClientMux(test_addr)
+    try:
+        channels = [mux.channel(rx_timeout=1.0) for _ in range(3)]
+        channels[0].send(comms.GatewayRequestCommsCheck())
+        assert isinstance(server.receive(), comms.GatewayRequestCommsCheck)
+        server.broadcast(comms.ClientNotificationCommsCheck())
+        server.broadcast(comms.ClientNotificationObservedDevices({}))
+        for channel in channels:
+            assert isinstance(channel.receive(), comms.ClientNotificationCommsCheck)
+            assert isinstance(channel.receive(), comms.ClientNotificationObservedDevices)
+            assert channel.receive(timeout=0.05) is None
+
+        # Closed channels no longer receive notifications
+        channels[1].close()
+        server.broadcast(comms.ClientNotificationCommsCheck())
+        assert isinstance(channels[0].receive(), comms.ClientNotificationCommsCheck)
+        assert not channels[1]._queue
+    finally:
+        mux.close()
+        server.close()
+
+
+def test_mux_channel_queue_discards_oldest():
+    channel = comms.LocalClientChannel(Mock(), 0.05, 2)
+    for infuse_id in (1, 2, 3):
+        channel._deliver(comms.ClientNotificationConnectionDropped(infuse_id))
+    received = [channel.receive(), channel.receive(), channel.receive()]
+    assert [n.infuse_id if isinstance(n, comms.ClientNotificationConnectionDropped) else None for n in received] == [
+        2,
+        3,
+        None,
+    ]
+
+
+def test_mux_channel_receive_timeouts(monkeypatch):
+    channel = comms.LocalClientChannel(Mock(), 5.0, 10)
+    wait_for = Mock(return_value=False)
+    monkeypatch.setattr(channel._queue_cond, "wait_for", wait_for)
+    assert channel.receive(timeout=0.05) is None
+    assert wait_for.call_args.args[1] == 0.05
+    # Capped by the configured timeout, which waits indefinitely when None
+    assert channel.receive(timeout=30.0) is None
+    assert wait_for.call_args.args[1] == 5.0
+    channel.set_rx_timeout(None)
+    assert channel.receive() is None
+    assert wait_for.call_args.args[1] is None
+    assert channel.receive(timeout=-1.0) is None
+    assert wait_for.call_args.args[1] == 0
+
+
+def test_mux_channel_connection_discards_stale_notifications(monkeypatch):
+    monkeypatch.setattr(comms.random, "getrandbits", lambda _bits: 7)
+    mux = Mock()
+    channel = comms.LocalClientChannel(mux, 0.05, 10)
+    stale = [comms.ClientNotificationConnectionDropped(123) for _ in range(5)]
+    for notification in stale:
+        channel._deliver(notification)
+
+    def send(request):
+        # The gateway answers the request after it is sent
+        if isinstance(request, comms.GatewayRequestConnectionRequest):
+            assert not channel._queue
+            channel._deliver(comms.ClientNotificationConnectionCreated(123, 128, request.request_id))
+
+    mux.send.side_effect = send
+    with channel.connection(123, comms.GatewayRequestConnectionRequest.DataType.COMMAND, 100) as max_payload:
+        assert max_payload == 128
+    assert isinstance(mux.send.call_args.args[0], comms.GatewayRequestConnectionRelease)
+
+
+def test_mux_concurrent_connections():
+    # Channels used from many threads at once each receive the responses to their own requests
+    test_addr = _mux_test_address(5)
+    server = comms.LocalServer(test_addr)
+    mux = comms.LocalClientMux(test_addr)
+    stop = threading.Event()
+
+    def gateway():
+        while not stop.is_set():
+            request = server.receive()
+            if isinstance(request, comms.GatewayRequestConnectionRequest):
+                server.broadcast(comms.ClientNotificationConnectionCreated(request.infuse_id, 128, request.request_id))
+
+    def worker(infuse_id: int, results: list[int]):
+        channel = mux.channel(rx_timeout=1.0)
+        try:
+            for _ in range(20):
+                with channel.connection(infuse_id, comms.GatewayRequestConnectionRequest.DataType.COMMAND, 2000) as mtu:
+                    results.append(mtu)
+        finally:
+            channel.close()
+
+    gateway_thread = threading.Thread(target=gateway, daemon=True)
+    gateway_thread.start()
+    results: list[list[int]] = [[] for _ in range(8)]
+    workers = [threading.Thread(target=worker, args=(100 + i, results[i])) for i in range(8)]
+    try:
+        for thread in workers:
+            thread.start()
+        for thread in workers:
+            thread.join(30.0)
+        assert [len(r) for r in results] == [20] * 8
+    finally:
+        stop.set()
+        gateway_thread.join(2.0)
+        mux.close()
+        server.close()
