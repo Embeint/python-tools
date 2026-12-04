@@ -109,9 +109,10 @@ class zperf_upload(InfuseRpcCommand, defs.zperf_upload):
             print(f"Failed to run zperf ({self.return_code_str(return_code)})")
             return
 
-        throughput_bps = 8 * response.total_len / (response.client_time_in_us / 1000)
-        print(f"Average Throughput: {throughput_bps / 1000:.3f} kbps")
-        if self.sock_type == SockType.SOCK_DGRAM:
+        if response.client_time_in_us > 0:
+            throughput_bps = 8 * response.total_len / (response.client_time_in_us / 1_000_000)
+            print(f"Average Throughput: {throughput_bps / 1000:.3f} kbps")
+        if self.sock_type == SockType.SOCK_DGRAM and response.nb_packets_sent > 0:
             recv = 100 * response.nb_packets_rcvd / response.nb_packets_sent
             loss = 100 * response.nb_packets_lost / response.nb_packets_sent
             print(f"       Packet Recv: {recv:6.2f}%")
