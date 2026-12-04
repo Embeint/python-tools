@@ -9,6 +9,7 @@ import struct
 import sys
 import threading
 import time
+from collections import deque
 from collections.abc import Generator
 from contextlib import contextmanager
 from typing import cast
@@ -532,3 +533,131 @@ class LocalClient:
                     yield (source, tdf.data[0])
                 if isinstance(tdf.data[0], readings.announce_v2):
                     yield (source, tdf.data[0])
+
+
+class LocalClientChannel(LocalClient):
+    """`LocalClient` interface to a socket shared through a `LocalClientMux`
+
+    Each channel receives every notification from the gateway, in its own queue, and has its own
+    connection context. Channels are independent, so each can be used from a different thread.
+    """
+
+    def __init__(self, mux: "LocalClientMux", rx_timeout: float | None, max_queued: int):
+        # The sockets belong to the multiplexer
+        self._mux = mux
+        self._rx_timeout = rx_timeout
+        # The oldest notifications are discarded when the queue is full, so a channel that hasn't
+        # been read for a while still receives the responses to new requests.
+        self._queue: deque[ClientNotification] = deque(maxlen=max_queued)
+        self._queue_cond = threading.Condition()
+        self._connection_id = None
+        self._request_id = 0
+
+    def _deliver(self, notification: ClientNotification) -> None:
+        with self._queue_cond:
+            self._queue.append(notification)
+            self._queue_cond.notify()
+
+    def set_rx_timeout(self, timeout):
+        self._rx_timeout = timeout
+
+    def send(self, request: GatewayRequest):
+        self._mux.send(request)
+
+    def receive(self, timeout: float | None = None) -> ClientNotification | None:
+        """Receive a notification, optionally limiting the configured receive timeout."""
+        # As for a socket timeout, None waits indefinitely
+        limits = [t for t in (timeout, self._rx_timeout) if t is not None]
+        limit = max(min(limits), 0) if limits else None
+        with self._queue_cond:
+            if not self._queue_cond.wait_for(lambda: self._queue, limit):
+                return None
+            return self._queue.popleft()
+
+    def discard_pending(self) -> None:
+        """Discard notifications that have been received but not read"""
+        with self._queue_cond:
+            self._queue.clear()
+
+    def connection_create(
+        self, infuse_id: int, data_types: GatewayRequestConnectionRequest.DataType, timeout_ms: int
+    ) -> int:
+        # Notifications queued before the request can't be responses to it
+        self.discard_pending()
+        return super().connection_create(infuse_id, data_types, timeout_ms)
+
+    def close(self):
+        try:
+            # Cleanup any lingering connection context
+            if self._connection_id is not None:
+                self.connection_release()
+        finally:
+            self._mux.remove_channel(self)
+
+
+class LocalClientMux:
+    """Share a single gateway client socket between multiple users
+
+    Every `LocalClient` receives every notification from the gateway on its own socket. Applications
+    that run concurrent requests (e.g. RPCs to many devices from a thread pool) would need a socket
+    per thread, each parsing every notification and dropping notifications while it isn't being read.
+
+    The multiplexer receives each notification once, on a background thread, and delivers it to
+    every channel created with `channel()`. Channels have the same interface as `LocalClient`.
+    """
+
+    # Larger buffer for bursts of notifications while the reader thread is busy
+    RX_BUFFER = 1024 * 1024
+    RX_POLL_S = 0.2
+
+    def __init__(self, multicast_address):
+        self._client = LocalClient(multicast_address, self.RX_POLL_S)
+        try:
+            self._client._input_sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, self.RX_BUFFER)
+        except OSError:
+            pass
+        self._channels: list[LocalClientChannel] = []
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="local-client-mux", daemon=True)
+        self._thread.start()
+
+    def channel(self, rx_timeout: float | None = 0.2, max_queued: int = 1000) -> LocalClientChannel:
+        """Create a channel, which receives the notifications from this point onwards"""
+        channel = LocalClientChannel(self, rx_timeout, max_queued)
+        with self._lock:
+            self._channels.append(channel)
+        return channel
+
+    def remove_channel(self, channel: LocalClientChannel) -> None:
+        with self._lock:
+            if channel in self._channels:
+                self._channels.remove(channel)
+
+    def send(self, request: GatewayRequest):
+        self._client.send(request)
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                notification = self._client.receive()
+            except (ValueError, KeyError):
+                # Malformed or unknown notification
+                continue
+            except OSError:
+                if self._stop.is_set():
+                    break
+                # Transient socket error (e.g. ICMP errors reported on Windows)
+                time.sleep(self.RX_POLL_S)
+                continue
+            if notification is None:
+                continue
+            with self._lock:
+                channels = list(self._channels)
+            for channel in channels:
+                channel._deliver(notification)
+
+    def close(self) -> None:
+        self._stop.set()
+        self._thread.join(2 * self.RX_POLL_S + 1.0)
+        self._client.close()
