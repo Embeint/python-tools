@@ -371,6 +371,18 @@ class slots:
         _pack_ = 1
         _layout_ = "ms"
 
+    class wifi_mac(VLACompatLittleEndianStruct):
+        """WiFi interface MAC address"""
+
+        NAME = "WIFI_MAC"
+        BASE_ID = 23
+        RANGE = 1
+        _fields_ = [
+            ("mac", 6 * ctypes.c_uint8),
+        ]
+        _pack_ = 1
+        _layout_ = "ms"
+
     class ntp_server_url(VLACompatLittleEndianStruct):
         """URL of the NTP server to use for time synchronisation"""
 
@@ -736,6 +748,7 @@ class slots:
         20: wifi_ssid,
         21: wifi_psk,
         22: wifi_channels,
+        23: wifi_mac,
         30: ntp_server_url,
         31: epacket_udp_url,
         32: epacket_udp_port,
