@@ -2005,6 +2005,23 @@ class readings:
         def illuminance(self):
             return self._illuminance * 0.001
 
+    class wifi_status(TdfReadingBase):
+        """Current WiFi network connection status"""
+
+        ID = 72
+        NAME = "WIFI_STATUS"
+        _fields_ = [
+            ("network", structs.tdf_struct_wifi_network_params),
+        ]
+        _pack_ = 1
+        _layout_ = "ms"
+        _postfix_ = {
+            "network": "",
+        }
+        _display_fmt_ = {
+            "network": "{}",
+        }
+
 
 id_type_mapping: dict[int, type[TdfReadingBase]] = {
     readings.announce.ID: readings.announce,
@@ -2077,6 +2094,7 @@ id_type_mapping: dict[int, type[TdfReadingBase]] = {
     readings.energy_harvester_accumulated.ID: readings.energy_harvester_accumulated,
     readings.storage_temperature.ID: readings.storage_temperature,
     readings.ambient_light.ID: readings.ambient_light,
+    readings.wifi_status.ID: readings.wifi_status,
 }
 
 __all__ = [
