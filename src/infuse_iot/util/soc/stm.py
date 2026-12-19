@@ -16,13 +16,24 @@ from infuse_iot.util.soc.soc import ProvisioningInterface
 class STM32Family:
     UID_ADDRESS: int
     OTP_ADDRESS: int
+    # Minimum OTP programming granularity in bytes
+    OTP_WRITE_ALIGN: int
     SOC: str
 
 
 class STM32L4X(STM32Family):
     UID_ADDRESS = 0x1FFF7590
     OTP_ADDRESS = 0x1FFF7000
+    OTP_WRITE_ALIGN = 4
     SOC = "stm32l4x"
+
+
+class STM32U5X(STM32Family):
+    UID_ADDRESS = 0x0BFA0700
+    OTP_ADDRESS = 0x0BFA0000
+    # Flash (including OTP) is programmed in 128 bit quad-words
+    OTP_WRITE_ALIGN = 16
+    SOC = "stm32u5x"
 
 
 # Connect under reset (hardware reset via NRST) so the core is halted before
@@ -33,6 +44,7 @@ DEVICE_ID_MAPPING = {
     0x435: STM32L4X,
     0x462: STM32L4X,
     0x464: STM32L4X,
+    0x482: STM32U5X,
 }
 
 
@@ -177,9 +189,10 @@ class Interface(ProvisioningInterface):
     def write_provisioning_data(self, data: bytes):
         cmd_base = [str(self._cli), *CONNECT_ARGS]
 
-        # Pad to 32bit alignment
-        if mod := len(data) % 4:
-            data += b"\xff" * (4 - mod)
+        # Pad to the OTP programming granularity
+        align = self._family.OTP_WRITE_ALIGN
+        if mod := len(data) % align:
+            data += b"\xff" * (align - mod)
 
         # Convert bytes to 4 byte words
         words = [int.from_bytes(data[i : i + 4], "little") for i in range(0, len(data), 4)]
