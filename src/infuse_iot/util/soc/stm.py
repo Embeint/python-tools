@@ -25,6 +25,10 @@ class STM32L4X(STM32Family):
     SOC = "stm32l4x"
 
 
+# Connect under reset (hardware reset via NRST) so the core is halted before
+# application firmware can reconfigure the debug pins or enter low-power modes
+CONNECT_ARGS = ["--connect", "port=SWD", "mode=UR", "reset=HWrst"]
+
 DEVICE_ID_MAPPING = {
     0x435: STM32L4X,
     0x462: STM32L4X,
@@ -82,7 +86,7 @@ class Interface(ProvisioningInterface):
         """Retrieve STM32 device ID (SoC series identifier)"""
         stm_path = Interface.programmer_path()
 
-        cmd_base = [str(stm_path), "--connect", "port=SWD"]
+        cmd_base = [str(stm_path), *CONNECT_ARGS]
 
         # Get the device identifier (SoC Series)
         res = subprocess.run(cmd_base, capture_output=True, check=True)
@@ -109,7 +113,7 @@ class Interface(ProvisioningInterface):
 
     def unique_device_id(self) -> int:
         """Retrieve 96 bit STM32 unique device ID"""
-        cmd_base = [str(self._cli), "--connect", "port=SWD"]
+        cmd_base = [str(self._cli), *CONNECT_ARGS]
 
         # Read the 96 bit (12 byte) UID
         cmd_read = cmd_base + ["-r32", hex(self._family.UID_ADDRESS), "12"]
@@ -140,7 +144,7 @@ class Interface(ProvisioningInterface):
         return fields
 
     def read_provisioned_data(self, num: int) -> bytes:
-        cmd_base = [str(self._cli), "--connect", "port=SWD"]
+        cmd_base = [str(self._cli), *CONNECT_ARGS]
 
         cmd_read = cmd_base + ["-r32", hex(self._family.OTP_ADDRESS), str(num)]
         res = subprocess.run(cmd_read, capture_output=True, check=True)
@@ -171,7 +175,7 @@ class Interface(ProvisioningInterface):
         return byte_output[:num]
 
     def write_provisioning_data(self, data: bytes):
-        cmd_base = [str(self._cli), "--connect", "port=SWD"]
+        cmd_base = [str(self._cli), *CONNECT_ARGS]
 
         # Pad to 32bit alignment
         if mod := len(data) % 4:
@@ -184,5 +188,5 @@ class Interface(ProvisioningInterface):
         subprocess.run(cmd_write, capture_output=True, check=True)
 
     def close(self):
-        cmd_reset = [str(self._cli), "--connect", "port=SWD", "-rst"]
+        cmd_reset = [str(self._cli), *CONNECT_ARGS, "-rst"]
         subprocess.run(cmd_reset, capture_output=True, check=True)
